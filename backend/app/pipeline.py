@@ -24,8 +24,8 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketTransport,
 )
 
-from app.agent_graph import run_persona_handoff
 from app.config import Settings
+from app.handoff import run_persona_handoff
 from app.latency import LatencyTrackerProcessor
 from app.personas import DEFAULT_PERSONA_ID, get_persona, to_persona_summary
 from app.schemas import (
@@ -65,7 +65,7 @@ def _build_transfer_tool() -> ToolsSchema:
 
 
 async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
-    """Run a single real-time Pipecat + LangGraph multi-persona voice session."""
+    """Run a single real-time Pipecat multi-persona voice session."""
     active_persona = get_persona(DEFAULT_PERSONA_ID)
 
     transport = FastAPIWebsocketTransport(

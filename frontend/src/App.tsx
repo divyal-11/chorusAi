@@ -58,7 +58,7 @@ export default function App() {
       <header className="header">
         <div className="brand">
           <h1>ChorusAI</h1>
-          <p>Real-Time Multi-Persona Voice AI · Pipecat + LangGraph</p>
+          <p>Real-Time Multi-Persona Voice AI · Pipecat + FastAPI</p>
         </div>
         <div className="header-badges">
           {latestLatencyMs !== null && (

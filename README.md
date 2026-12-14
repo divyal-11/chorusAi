@@ -1,6 +1,6 @@
 # ChorusAI — Real-Time Multi-Persona Voice AI Platform
 
-A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **LangGraph**, **Pydantic**, **WebSockets**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
+A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **Pydantic**, **WebSockets**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
 
 ## Architecture
 
@@ -8,9 +8,9 @@ A full-stack, real-time conversational voice AI platform built with **FastAPI**,
 Browser Mic (React + TypeScript + Pipecat Client)
       │  16kHz PCM Audio + RTVI Events (Protobuf over WebSocket)
       ▼
-FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + LangGraph Handoff ─► Cartesia TTS ─► Latency Tracker
-      ▲                                                                                                │
-      └──────────────────── Streamed Audio + Persona/Latency Events + Transcripts ─────────────────────┘
+FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + Persona Handoff ─► Cartesia TTS ─► Latency Tracker
+      ▲                                                                                              │
+      └─────────────────── Streamed Audio + Persona/Latency Events + Transcripts ────────────────────┘
 ```
 
 ## Personas
@@ -28,14 +28,14 @@ FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + LangGraph 
 chorusAi/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py         # FastAPI server (/health, /personas, /ws)
-│   │   ├── pipeline.py     # Pipecat voice pipeline + live voice/UI handoff
-│   │   ├── agent_graph.py  # LangGraph StateGraph for persona routing
-│   │   ├── personas.py     # Persona definitions & Cartesia voice mapping
-│   │   ├── schemas.py      # Pydantic models for tools, events, and configs
-│   │   ├── latency.py      # Speech-end to first-audio latency tracker
-│   │   └── config.py       # Environment configuration & key validation
-│   ├── tests/              # pytest test suite
+│   │   ├── main.py       # FastAPI server (/health, /personas, /ws)
+│   │   ├── pipeline.py   # Pipecat voice pipeline + live voice/UI handoff
+│   │   ├── handoff.py    # Pydantic-validated persona handoff logic
+│   │   ├── personas.py   # Persona definitions & Cartesia voice mapping
+│   │   ├── schemas.py    # Pydantic models for tools, events, and configs
+│   │   ├── latency.py    # Speech-end to first-audio latency tracker
+│   │   └── config.py     # Environment configuration & key validation
+│   ├── tests/            # pytest test suite
 │   ├── .env.example
 │   ├── pytest.ini
 │   └── requirements.txt

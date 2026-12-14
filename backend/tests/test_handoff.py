@@ -1,8 +1,8 @@
-from app.agent_graph import run_persona_handoff
+from app.handoff import run_persona_handoff
 from app.schemas import PersonaId
 
 
-def test_langgraph_handoff_success():
+def test_persona_handoff_success():
     result = run_persona_handoff(
         current_persona=PersonaId.NOVA,
         target_persona="atlas",
@@ -16,7 +16,7 @@ def test_langgraph_handoff_success():
     assert result.error is None
 
 
-def test_langgraph_handoff_rejects_same_persona():
+def test_persona_handoff_rejects_same_persona():
     result = run_persona_handoff(
         current_persona=PersonaId.SAGE,
         target_persona="sage",
@@ -27,7 +27,7 @@ def test_langgraph_handoff_rejects_same_persona():
     assert result.error is not None
 
 
-def test_langgraph_handoff_invalid_target_falls_back_cleanly():
+def test_persona_handoff_invalid_target_falls_back_cleanly():
     result = run_persona_handoff(
         current_persona=PersonaId.NOVA,
         target_persona="bogus_agent",
@@ -38,7 +38,7 @@ def test_langgraph_handoff_invalid_target_falls_back_cleanly():
     assert result.error is not None
 
 
-def test_langgraph_handoff_short_reason_falls_back():
+def test_persona_handoff_short_reason_falls_back():
     result = run_persona_handoff(
         current_persona=PersonaId.NOVA,
         target_persona="spark",
