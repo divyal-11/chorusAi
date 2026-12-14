@@ -9,10 +9,14 @@ export default function App() {
     isBotSpeaking,
     audioLevel,
     transcripts,
+    personas,
+    activePersona,
+    latestLatencyMs,
     error,
     connect,
     disconnect,
     toggleMic,
+    switchPersona,
     sendText,
   } = useVoiceAgent();
 
@@ -42,31 +46,70 @@ export default function App() {
         : status === "error"
           ? "Connection issue — check backend & API keys"
           : isBotSpeaking
-            ? "Assistant is speaking..."
+            ? `${activePersona.name} is speaking...`
             : isUserSpeaking
-              ? "Listening to you..."
+              ? `${activePersona.name} is listening...`
               : isMicMuted
                 ? "Microphone muted"
-                : "Connected — start speaking anytime";
+                : `Speaking with ${activePersona.name} (${activePersona.role})`;
 
   return (
     <main className="app-shell">
       <header className="header">
         <div className="brand">
           <h1>ChorusAI</h1>
-          <p>Real-Time Voice Agent Platform (Deepgram + Groq + Cartesia)</p>
+          <p>Real-Time Multi-Persona Voice AI · Pipecat + LangGraph</p>
         </div>
-        <span className={`status-pill ${status}`}>{status}</span>
+        <div className="header-badges">
+          {latestLatencyMs !== null && (
+            <span className="latency-pill">{latestLatencyMs} ms</span>
+          )}
+          <span className={`status-pill ${status}`}>{status}</span>
+        </div>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+
+      <section className="persona-grid" aria-label="AI Personas">
+        {personas.map((persona) => {
+          const isActive = persona.id === activePersona.id;
+          return (
+            <button
+              key={persona.id}
+              type="button"
+              className={`persona-card ${isActive ? "active" : ""}`}
+              style={
+                isActive
+                  ? { borderColor: persona.accent_color }
+                  : undefined
+              }
+              onClick={() => switchPersona(persona.id)}
+              disabled={status !== "ready" || isActive}
+              title={persona.specialty}
+            >
+              <span
+                className="persona-dot"
+                style={{ backgroundColor: persona.accent_color }}
+              />
+              <div className="persona-meta">
+                <strong>{persona.name}</strong>
+                <span>{persona.role}</span>
+              </div>
+            </button>
+          );
+        })}
+      </section>
 
       <section className="voice-stage">
         <div
           className={`orb ${isBotSpeaking ? "bot-speaking" : ""} ${
             isUserSpeaking ? "user-speaking" : ""
           }`}
-          style={{ transform: `scale(${orbScale})` }}
+          style={{
+            transform: `scale(${orbScale})`,
+            background: `radial-gradient(circle at 35% 35%, #ffffff44, ${activePersona.accent_color} 65%, #0f172a)`,
+            boxShadow: `0 0 ${isBotSpeaking || isUserSpeaking ? 44 : 28}px ${activePersona.accent_color}66`,
+          }}
         />
         <p className="orb-label">{stageLabel}</p>
 
@@ -95,14 +138,16 @@ export default function App() {
       <section className="transcript-box" aria-label="Live conversation">
         {transcripts.length === 0 ? (
           <div className="empty-state">
-            Live transcripts will appear here once you connect and speak.
+            Live transcripts will appear here. Ask to switch specialists anytime!
           </div>
         ) : (
           transcripts.map((item) => (
             <div key={item.id} className={`msg ${item.role}`}>
-              <div className="msg-role">
-                {item.role === "user" ? "You" : "Assistant"}
-              </div>
+              {item.role !== "system" && (
+                <div className="msg-role">
+                  {item.role === "user" ? "You" : activePersona.name}
+                </div>
+              )}
               <div>{item.text}</div>
             </div>
           ))

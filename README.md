@@ -1,6 +1,6 @@
 # ChorusAI — Real-Time Multi-Persona Voice AI Platform
 
-A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **WebSockets**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
+A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **LangGraph**, **Pydantic**, **WebSockets**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
 
 ## Architecture
 
@@ -8,10 +8,19 @@ A full-stack, real-time conversational voice AI platform built with **FastAPI**,
 Browser Mic (React + TypeScript + Pipecat Client)
       │  16kHz PCM Audio + RTVI Events (Protobuf over WebSocket)
       ▼
-FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM ─► Cartesia TTS
-      ▲                                                         │
-      └────────────── Streamed Audio + Live Transcripts ────────┘
+FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + LangGraph Handoff ─► Cartesia TTS ─► Latency Tracker
+      ▲                                                                                                │
+      └──────────────────── Streamed Audio + Persona/Latency Events + Transcripts ─────────────────────┘
 ```
+
+## Personas
+
+| Persona | Role | Specialty |
+| :--- | :--- | :--- |
+| **Nova** | General Coordinator | Everyday questions and routing to specialists |
+| **Atlas** | Systems & Code Architect | Backend engineering, APIs, debugging, and AI architecture |
+| **Sage** | Career & Interview Coach | Mock interviews, resume storytelling, and communication |
+| **Spark** | Creative & Study Guide | Analogies, brainstorming, and simplifying complex concepts |
 
 ## Project Structure
 
@@ -19,15 +28,21 @@ FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM ─► Carte
 chorusAi/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py       # FastAPI server (/health, /ws)
-│   │   ├── pipeline.py   # Pipecat async streaming pipeline
-│   │   └── config.py     # Environment configuration & key validation
+│   │   ├── main.py         # FastAPI server (/health, /personas, /ws)
+│   │   ├── pipeline.py     # Pipecat voice pipeline + live voice/UI handoff
+│   │   ├── agent_graph.py  # LangGraph StateGraph for persona routing
+│   │   ├── personas.py     # Persona definitions & Cartesia voice mapping
+│   │   ├── schemas.py      # Pydantic models for tools, events, and configs
+│   │   ├── latency.py      # Speech-end to first-audio latency tracker
+│   │   └── config.py       # Environment configuration & key validation
+│   ├── tests/              # pytest test suite
 │   ├── .env.example
+│   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
     ├── src/
     │   ├── hooks/useVoiceAgent.ts  # Pipecat WebSocket client hook
-    │   ├── App.tsx                 # Voice orb, controls & live transcript UI
+    │   ├── App.tsx                 # Persona selector, voice orb & transcript UI
     │   └── index.css
     └── package.json
 ```
@@ -55,4 +70,8 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`, click **Connect Voice**, grant microphone access, and start talking.
+### 4. Run Backend Tests
+```powershell
+cd backend
+.\.venv\Scripts\pytest.exe -v
+```

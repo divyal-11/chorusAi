@@ -9,25 +9,87 @@ export type ConnectionStatus = "disconnected" | "connecting" | "ready" | "error"
 
 export interface TranscriptItem {
   id: string;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   text: string;
   final: boolean;
+}
+
+export interface PersonaInfo {
+  id: string;
+  name: string;
+  role: string;
+  specialty: string;
+  accent_color: string;
 }
 
 const DEFAULT_WS_URL =
   import.meta.env.VITE_WS_URL || "ws://localhost:7860/ws";
 
+const HTTP_BASE_URL = DEFAULT_WS_URL
+  .replace(/^ws:/, "http:")
+  .replace(/^wss:/, "https:")
+  .replace(/\/ws$/, "");
+
+const FALLBACK_PERSONAS: PersonaInfo[] = [
+  {
+    id: "nova",
+    name: "Nova",
+    role: "General Coordinator",
+    specialty: "Everyday questions and specialist routing",
+    accent_color: "#3b82f6",
+  },
+  {
+    id: "atlas",
+    name: "Atlas",
+    role: "Systems & Code Architect",
+    specialty: "Backend, APIs, debugging, and AI architecture",
+    accent_color: "#10b981",
+  },
+  {
+    id: "sage",
+    name: "Sage",
+    role: "Career & Interview Coach",
+    specialty: "Mock interviews and resume storytelling",
+    accent_color: "#a855f7",
+  },
+  {
+    id: "spark",
+    name: "Spark",
+    role: "Creative & Study Guide",
+    specialty: "Analogies and breaking down tough concepts",
+    accent_color: "#f59e0b",
+  },
+];
+
 export function useVoiceAgent() {
   const clientRef = useRef<PipecatClient | null>(null);
   const statusRef = useRef<ConnectionStatus>("disconnected");
   const botSpeakingRef = useRef(false);
+
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isUserSpeaking, setIsUserSpeaking] = useState(false);
   const [isBotSpeaking, setIsBotSpeaking] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [transcripts, setTranscripts] = useState<TranscriptItem[]>([]);
+  const [personas, setPersonas] = useState<PersonaInfo[]>(FALLBACK_PERSONAS);
+  const [activePersona, setActivePersona] = useState<PersonaInfo>(
+    FALLBACK_PERSONAS[0]
+  );
+  const [latestLatencyMs, setLatestLatencyMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`${HTTP_BASE_URL}/personas`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: PersonaInfo[] | null) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setPersonas(data);
+          setActivePersona(data[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const updateStatus = useCallback((next: ConnectionStatus) => {
     statusRef.current = next;
@@ -35,17 +97,20 @@ export function useVoiceAgent() {
   }, []);
 
   const upsertTranscript = useCallback(
-    (role: "user" | "assistant", text: string, final: boolean) => {
+    (role: "user" | "assistant" | "system", text: string, final: boolean) => {
       const cleaned = text.trim();
       if (!cleaned) return;
 
       setTranscripts((prev) => {
         const last = prev[prev.length - 1];
-        if (last && last.role === role && !last.final) {
+        if (role !== "system" && last && last.role === role && !last.final) {
           const updated = [...prev];
           updated[updated.length - 1] = {
             ...last,
-            text: role === "assistant" ? `${last.text} ${cleaned}`.trim() : cleaned,
+            text:
+              role === "assistant"
+                ? `${last.text} ${cleaned}`.trim()
+                : cleaned,
             final,
           };
           return updated;
@@ -65,19 +130,16 @@ export function useVoiceAgent() {
   );
 
   const connect = useCallback(async () => {
-    if (statusRef.current === "connecting" || statusRef.current === "ready") return;
+    if (statusRef.current === "connecting" || statusRef.current === "ready") {
+      return;
+    }
     setError(null);
     updateStatus("connecting");
 
     try {
-      const httpHealthUrl = DEFAULT_WS_URL
-        .replace(/^ws:/, "http:")
-        .replace(/^wss:/, "https:")
-        .replace(/\/ws$/, "/health");
-      const healthRes = await fetch(httpHealthUrl);
+      const healthRes = await fetch(`${HTTP_BASE_URL}/health`);
       if (healthRes.ok) {
         const health = (await healthRes.json()) as {
-          status?: string;
           missing_keys?: string[];
         };
         if (health.missing_keys && health.missing_keys.length > 0) {
@@ -90,7 +152,7 @@ export function useVoiceAgent() {
       }
     } catch {
       setError(
-        "Cannot reach backend at http://localhost:7860. Make sure uvicorn is running."
+        `Cannot reach backend at ${HTTP_BASE_URL}. Make sure uvicorn is running.`
       );
       updateStatus("error");
       return;
@@ -145,6 +207,25 @@ export function useVoiceAgent() {
             );
           }
         },
+        onServerMessage: (data) => {
+          if (!data || typeof data !== "object") return;
+          if (data.type === "persona_switched" && data.persona) {
+            const next = data.persona as PersonaInfo;
+            setActivePersona(next);
+            if (data.previous_persona_id) {
+              upsertTranscript(
+                "system",
+                `Handed off to ${next.name} (${next.role})`,
+                true
+              );
+            }
+          } else if (
+            data.type === "latency_metric" &&
+            typeof data.response_ms === "number"
+          ) {
+            setLatestLatencyMs(Math.round(data.response_ms));
+          }
+        },
         onClientUserAudioLevel: (level) => {
           if (!botSpeakingRef.current) {
             setAudioLevel(level);
@@ -194,21 +275,27 @@ export function useVoiceAgent() {
 
   const toggleMic = useCallback(() => {
     const client = clientRef.current;
-    if (!client || status !== "ready") return;
+    if (!client || statusRef.current !== "ready") return;
     const nextEnabled = isMicMuted;
     client.enableMic(nextEnabled);
     setIsMicMuted(!nextEnabled);
-  }, [isMicMuted, status]);
+  }, [isMicMuted]);
+
+  const switchPersona = useCallback((personaId: string) => {
+    const client = clientRef.current;
+    if (!client || statusRef.current !== "ready") return;
+    client.sendClientMessage("switch_persona", { persona_id: personaId });
+  }, []);
 
   const sendText = useCallback(
     async (text: string) => {
       const client = clientRef.current;
       const trimmed = text.trim();
-      if (!client || status !== "ready" || !trimmed) return;
+      if (!client || statusRef.current !== "ready" || !trimmed) return;
       upsertTranscript("user", trimmed, true);
       await client.sendText(trimmed, { run_immediately: true });
     },
-    [status, upsertTranscript]
+    [upsertTranscript]
   );
 
   useEffect(() => {
@@ -224,10 +311,14 @@ export function useVoiceAgent() {
     isBotSpeaking,
     audioLevel,
     transcripts,
+    personas,
+    activePersona,
+    latestLatencyMs,
     error,
     connect,
     disconnect,
     toggleMic,
+    switchPersona,
     sendText,
   };
 }

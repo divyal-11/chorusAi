@@ -3,9 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from app.config import get_settings
+from app.personas import list_persona_summaries
 from app.pipeline import run_voice_session
+from app.schemas import PersonaSummary
 
-app = FastAPI(title="ChorusAI Voice Agent API", version="0.1.0")
+app = FastAPI(title="ChorusAI Voice Agent API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -24,6 +26,11 @@ async def health():
         "status": "ok" if not missing else "missing_api_keys",
         "missing_keys": missing,
     }
+
+
+@app.get("/personas", response_model=list[PersonaSummary])
+async def get_personas():
+    return list_persona_summaries()
 
 
 @app.websocket("/ws")

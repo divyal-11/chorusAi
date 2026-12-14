@@ -1,19 +1,16 @@
 import os
-from dataclasses import dataclass
 from dotenv import load_dotenv
+from pydantic import BaseModel, Field
 
-load_dotenv(override=True)
 
-
-@dataclass(frozen=True)
-class Settings:
-    deepgram_api_key: str
-    groq_api_key: str
-    cartesia_api_key: str
-    groq_model: str
-    cartesia_voice_id: str
-    host: str
-    port: int
+class Settings(BaseModel):
+    deepgram_api_key: str = ""
+    groq_api_key: str = ""
+    cartesia_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    cartesia_voice_id: str = "79a125e8-cd45-4c13-8a67-188112f4dd22"
+    host: str = "0.0.0.0"
+    port: int = Field(default=7860, ge=1, le=65535)
 
     def missing_keys(self) -> list[str]:
         missing: list[str] = []
