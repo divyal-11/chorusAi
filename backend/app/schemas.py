@@ -108,3 +108,41 @@ class SentimentResult(BaseModel):
 class SentimentUpdatedEvent(BaseModel):
     type: Literal["sentiment_updated"] = "sentiment_updated"
     sentiment: SentimentResult
+
+
+class UiCardType(str, Enum):
+    INFO = "info"
+    CHECKLIST = "checklist"
+    STEPS = "steps"
+
+
+class UiCardAction(BaseModel):
+    id: str = Field(..., min_length=1, max_length=40)
+    label: str = Field(..., min_length=1, max_length=60)
+    prompt: str = Field(default="", max_length=240)
+
+
+class ShowUiCardArgs(BaseModel):
+    card_type: UiCardType
+    title: str = Field(..., min_length=2, max_length=100)
+    subtitle: str = Field(default="", max_length=160)
+    items: list[str] = Field(..., min_length=1, max_length=8)
+    actions: list[UiCardAction] = Field(default_factory=list, max_length=4)
+
+
+class UiCard(ShowUiCardArgs):
+    card_id: str
+    persona_id: PersonaId
+
+
+class UiCardEvent(BaseModel):
+    type: Literal["ui_card"] = "ui_card"
+    card: UiCard
+
+
+class ClientUiActionData(BaseModel):
+    card_id: str = Field(..., min_length=1)
+    card_title: str = Field(default="", max_length=100)
+    action_label: str = Field(..., min_length=1, max_length=80)
+    item_text: str = Field(default="", max_length=200)
+    checked: bool | None = None

@@ -29,6 +29,22 @@ export interface SentimentInfo {
   source: string;
 }
 
+export interface UiCardAction {
+  id: string;
+  label: string;
+  prompt?: string;
+}
+
+export interface UiCardData {
+  card_id: string;
+  persona_id: string;
+  card_type: "info" | "checklist" | "steps";
+  title: string;
+  subtitle?: string;
+  items: string[];
+  actions: UiCardAction[];
+}
+
 const DEFAULT_WS_URL =
   import.meta.env.VITE_WS_URL || "ws://localhost:7860/ws";
 
@@ -85,6 +101,7 @@ export function useVoiceAgent() {
   );
   const [latestLatencyMs, setLatestLatencyMs] = useState<number | null>(null);
   const [sentiment, setSentiment] = useState<SentimentInfo | null>(null);
+  const [uiCards, setUiCards] = useState<UiCardData[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -234,6 +251,9 @@ export function useVoiceAgent() {
             setLatestLatencyMs(Math.round(data.response_ms));
           } else if (data.type === "sentiment_updated" && data.sentiment) {
             setSentiment(data.sentiment as SentimentInfo);
+          } else if (data.type === "ui_card" && data.card) {
+            const card = data.card as UiCardData;
+            setUiCards((prev) => [card, ...prev].slice(0, 6));
           }
         },
         onClientUserAudioLevel: (level) => {
@@ -297,6 +317,21 @@ export function useVoiceAgent() {
     client.sendClientMessage("switch_persona", { persona_id: personaId });
   }, []);
 
+  const sendUiAction = useCallback(
+    (payload: {
+      card_id: string;
+      card_title: string;
+      action_label: string;
+      item_text?: string;
+      checked?: boolean;
+    }) => {
+      const client = clientRef.current;
+      if (!client || statusRef.current !== "ready") return;
+      client.sendClientMessage("ui_action", payload);
+    },
+    []
+  );
+
   const sendText = useCallback(
     async (text: string) => {
       const client = clientRef.current;
@@ -325,11 +360,13 @@ export function useVoiceAgent() {
     activePersona,
     latestLatencyMs,
     sentiment,
+    uiCards,
     error,
     connect,
     disconnect,
     toggleMic,
     switchPersona,
+    sendUiAction,
     sendText,
   };
 }

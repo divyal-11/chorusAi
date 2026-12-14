@@ -25,6 +25,7 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketTransport,
 )
 
+from app.a2ui import build_ui_card, format_ui_action_prompt
 from app.config import Settings
 from app.handoff import run_persona_handoff
 from app.latency import LatencyTrackerProcessor
@@ -32,11 +33,14 @@ from app.personas import DEFAULT_PERSONA_ID, get_persona, to_persona_summary
 from app.rag import get_knowledge_store
 from app.schemas import (
     ClientSwitchPersonaData,
+    ClientUiActionData,
     LatencyEvent,
     PersonaId,
     PersonaSwitchedEvent,
     RagQueryArgs,
     SentimentUpdatedEvent,
+    UiCardEvent,
+    UiCardType,
 )
 from app.sentiment import SentimentProcessor
 
@@ -87,7 +91,49 @@ def _build_tools() -> ToolsSchema:
         required=["query"],
     )
 
-    return ToolsSchema(standard_tools=[transfer_schema, rag_schema])
+    ui_card_schema = FunctionSchema(
+        name="show_ui_card",
+        description=(
+            "Display an interactive visual card in the user's React interface alongside your spoken reply. "
+            "Use card_type='checklist' for action items, 'steps' for ordered walkthroughs, or 'info' for summaries."
+        ),
+        properties={
+            "card_type": {
+                "type": "string",
+                "enum": [t.value for t in UiCardType],
+                "description": "Visual card layout: info, checklist, or steps.",
+            },
+            "title": {
+                "type": "string",
+                "description": "Short card title.",
+            },
+            "subtitle": {
+                "type": "string",
+                "description": "Optional short subtitle.",
+            },
+            "items": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "1 to 8 concise items or steps to render in the card.",
+            },
+            "actions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string"},
+                        "label": {"type": "string"},
+                        "prompt": {"type": "string"},
+                    },
+                    "required": ["id", "label"],
+                },
+                "description": "Optional clickable quick-action buttons on the card.",
+            },
+        },
+        required=["card_type", "title", "items"],
+    )
+
+    return ToolsSchema(standard_tools=[transfer_schema, rag_schema, ui_card_schema])
 
 
 async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
@@ -237,8 +283,24 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
             }
         )
 
+    async def handle_ui_card_tool(params: FunctionCallParams) -> None:
+        card, err = build_ui_card(active_persona.id, dict(params.arguments))
+        if err or card is None:
+            await params.result_callback({"success": False, "error": err})
+            return
+        await send_ui_event(UiCardEvent(card=card).model_dump(mode="json"))
+        await params.result_callback(
+            {
+                "success": True,
+                "card_id": card.card_id,
+                "title": card.title,
+                "card_type": card.card_type.value,
+            }
+        )
+
     llm.register_function("transfer_to_persona", handle_transfer_tool)
     llm.register_function("search_knowledge", handle_rag_tool)
+    llm.register_function("show_ui_card", handle_ui_card_tool)
 
     pipeline = Pipeline(
         [
@@ -285,20 +347,29 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
 
         @task.rtvi.event_handler("on_client_message")
         async def on_client_message(rtvi, message):
-            if message.type != "switch_persona":
-                return
-            try:
-                payload = ClientSwitchPersonaData.model_validate(message.data or {})
-            except ValidationError as exc:
-                logger.warning(f"Invalid switch_persona message: {exc}")
-                return
-            result = await apply_persona_switch(
-                target_persona=payload.persona_id.value,
-                reason="User selected persona from UI",
-                handoff_summary="User clicked persona selector in interface",
-            )
-            if result.success:
-                context.add_message({"role": "system", "content": result.handoff_prompt})
+            if message.type == "switch_persona":
+                try:
+                    payload = ClientSwitchPersonaData.model_validate(message.data or {})
+                except ValidationError as exc:
+                    logger.warning(f"Invalid switch_persona message: {exc}")
+                    return
+                result = await apply_persona_switch(
+                    target_persona=payload.persona_id.value,
+                    reason="User selected persona from UI",
+                    handoff_summary="User clicked persona selector in interface",
+                )
+                if result.success:
+                    context.add_message({"role": "system", "content": result.handoff_prompt})
+                    await task.queue_frames([LLMRunFrame()])
+            elif message.type == "ui_action":
+                try:
+                    action = ClientUiActionData.model_validate(message.data or {})
+                except ValidationError as exc:
+                    logger.warning(f"Invalid ui_action message: {exc}")
+                    return
+                context.add_message(
+                    {"role": "system", "content": format_ui_action_prompt(action)}
+                )
                 await task.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")

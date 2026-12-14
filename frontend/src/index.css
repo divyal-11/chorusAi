@@ -307,3 +307,106 @@ button:active:not(:disabled) {
 .chat-input-row input:focus {
   border-color: #3b82f6;
 }
+
+.a2ui-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.a2ui-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: #9bb1d0;
+}
+
+.a2ui-header h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #e6edf7;
+}
+
+.a2ui-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.75rem;
+}
+
+.a2ui-card {
+  background: rgba(19, 27, 44, 0.88);
+  border: 1px solid #2b3c5e;
+  border-radius: 14px;
+  padding: 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.a2ui-card-top h3 {
+  font-size: 0.98rem;
+  margin-top: 0.3rem;
+}
+
+.a2ui-subtitle {
+  font-size: 0.8rem;
+  color: #93a4bd;
+  margin-top: 0.2rem;
+}
+
+.a2ui-type-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+}
+
+.a2ui-checklist,
+.a2ui-info-list,
+.a2ui-steps {
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+  color: #dbe7f8;
+}
+
+.a2ui-checklist {
+  list-style: none;
+  padding-left: 0;
+}
+
+.a2ui-checklist label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.checked-text {
+  text-decoration: line-through;
+  color: #7c91af;
+}
+
+.a2ui-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: auto;
+}
+
+.a2ui-action-btn {
+  padding: 0.4rem 0.7rem;
+  font-size: 0.78rem;
+  background: #1f2d47;
+  color: #dbe7f8;
+  border: 1px solid #354b73;
+  border-radius: 8px;
+}

@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { A2UICardList } from "./components/A2UICardList";
 import { useVoiceAgent } from "./hooks/useVoiceAgent";
 
 export default function App() {
@@ -13,11 +14,13 @@ export default function App() {
     activePersona,
     latestLatencyMs,
     sentiment,
+    uiCards,
     error,
     connect,
     disconnect,
     toggleMic,
     switchPersona,
+    sendUiAction,
     sendText,
   } = useVoiceAgent();
 
@@ -140,6 +143,12 @@ export default function App() {
           )}
         </div>
       </section>
+
+      <A2UICardList
+        cards={uiCards}
+        disabled={status !== "ready"}
+        onCardAction={sendUiAction}
+      />
 
       <section className="transcript-box" aria-label="Live conversation">
         {transcripts.length === 0 ? (
