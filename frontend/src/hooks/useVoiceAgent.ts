@@ -22,6 +22,13 @@ export interface PersonaInfo {
   accent_color: string;
 }
 
+export interface SentimentInfo {
+  label: string;
+  confidence: number;
+  tone_guidance: string;
+  source: string;
+}
+
 const DEFAULT_WS_URL =
   import.meta.env.VITE_WS_URL || "ws://localhost:7860/ws";
 
@@ -77,6 +84,7 @@ export function useVoiceAgent() {
     FALLBACK_PERSONAS[0]
   );
   const [latestLatencyMs, setLatestLatencyMs] = useState<number | null>(null);
+  const [sentiment, setSentiment] = useState<SentimentInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -224,6 +232,8 @@ export function useVoiceAgent() {
             typeof data.response_ms === "number"
           ) {
             setLatestLatencyMs(Math.round(data.response_ms));
+          } else if (data.type === "sentiment_updated" && data.sentiment) {
+            setSentiment(data.sentiment as SentimentInfo);
           }
         },
         onClientUserAudioLevel: (level) => {
@@ -314,6 +324,7 @@ export function useVoiceAgent() {
     personas,
     activePersona,
     latestLatencyMs,
+    sentiment,
     error,
     connect,
     disconnect,

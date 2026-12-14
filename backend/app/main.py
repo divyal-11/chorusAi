@@ -1,13 +1,14 @@
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Query, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from app.config import get_settings
 from app.personas import list_persona_summaries
 from app.pipeline import run_voice_session
-from app.schemas import PersonaSummary
+from app.rag import get_knowledge_store
+from app.schemas import PersonaSummary, RagResult
 
-app = FastAPI(title="ChorusAI Voice Agent API", version="0.2.0")
+app = FastAPI(title="ChorusAI Voice Agent API", version="0.3.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,6 +32,14 @@ async def health():
 @app.get("/personas", response_model=list[PersonaSummary])
 async def get_personas():
     return list_persona_summaries()
+
+
+@app.get("/knowledge/search", response_model=RagResult)
+async def search_knowledge(
+    q: str = Query(..., min_length=2, max_length=400),
+    top_k: int = Query(default=3, ge=1, le=5),
+):
+    return get_knowledge_store().search(q, top_k=top_k)
 
 
 @app.websocket("/ws")

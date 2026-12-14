@@ -69,3 +69,42 @@ class HandoffResult(BaseModel):
     handoff_prompt: str
     error: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class RagQueryArgs(BaseModel):
+    query: str = Field(..., min_length=2, max_length=400)
+    top_k: int = Field(default=3, ge=1, le=5)
+
+
+class KnowledgeChunk(BaseModel):
+    doc_id: str
+    title: str
+    topic: str
+    content: str
+    distance: float = Field(..., ge=0.0)
+
+
+class RagResult(BaseModel):
+    query: str
+    chunks: list[KnowledgeChunk]
+    elapsed_ms: float = Field(..., ge=0.0)
+
+
+class SentimentLabel(str, Enum):
+    NEUTRAL = "neutral"
+    HAPPY = "happy"
+    CURIOUS = "curious"
+    FRUSTRATED = "frustrated"
+    URGENT = "urgent"
+
+
+class SentimentResult(BaseModel):
+    label: SentimentLabel
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    tone_guidance: str
+    source: Literal["audio_text_hybrid", "text_only"] = "audio_text_hybrid"
+
+
+class SentimentUpdatedEvent(BaseModel):
+    type: Literal["sentiment_updated"] = "sentiment_updated"
+    sentiment: SentimentResult

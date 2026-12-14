@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 from pydantic import ValidationError
@@ -28,15 +29,19 @@ from app.config import Settings
 from app.handoff import run_persona_handoff
 from app.latency import LatencyTrackerProcessor
 from app.personas import DEFAULT_PERSONA_ID, get_persona, to_persona_summary
+from app.rag import get_knowledge_store
 from app.schemas import (
     ClientSwitchPersonaData,
     LatencyEvent,
     PersonaId,
     PersonaSwitchedEvent,
+    RagQueryArgs,
+    SentimentUpdatedEvent,
 )
+from app.sentiment import SentimentProcessor
 
 
-def _build_transfer_tool() -> ToolsSchema:
+def _build_tools() -> ToolsSchema:
     transfer_schema = FunctionSchema(
         name="transfer_to_persona",
         description=(
@@ -61,12 +66,34 @@ def _build_transfer_tool() -> ToolsSchema:
         },
         required=["target_persona", "reason"],
     )
-    return ToolsSchema(standard_tools=[transfer_schema])
+
+    rag_schema = FunctionSchema(
+        name="search_knowledge",
+        description=(
+            "Search ChorusAI's embedded ChromaDB knowledge base for factual details about "
+            "ChorusAI architecture, voice pipelines, WebSockets, Pydantic, RAG, sentiment, "
+            "interview prep (STAR), or Python asyncio."
+        ),
+        properties={
+            "query": {
+                "type": "string",
+                "description": "Natural-language search query.",
+            },
+            "top_k": {
+                "type": "integer",
+                "description": "Number of top matching chunks to return (1 to 5).",
+            },
+        },
+        required=["query"],
+    )
+
+    return ToolsSchema(standard_tools=[transfer_schema, rag_schema])
 
 
 async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
     """Run a single real-time Pipecat multi-persona voice session."""
     active_persona = get_persona(DEFAULT_PERSONA_ID)
+    latest_tone_guidance = ""
 
     transport = FastAPIWebsocketTransport(
         websocket=websocket,
@@ -96,7 +123,7 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
 
     context = LLMContext(
         messages=[{"role": "system", "content": active_persona.system_prompt}],
-        tools=_build_transfer_tool(),
+        tools=_build_tools(),
     )
     context_aggregator = LLMContextAggregatorPair(
         context,
@@ -112,10 +139,31 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
         if current_task and current_task.rtvi:
             await current_task.rtvi.send_server_message(payload)
 
+    def sync_system_prompt() -> None:
+        tone_suffix = (
+            f"\n\nCurrent user tone guidance: {latest_tone_guidance}"
+            if latest_tone_guidance
+            else ""
+        )
+        full_prompt = f"{active_persona.system_prompt}{tone_suffix}"
+        messages = list(context.get_messages())
+        if messages and messages[0].get("role") == "system":
+            messages[0] = {"role": "system", "content": full_prompt}
+        else:
+            messages.insert(0, {"role": "system", "content": full_prompt})
+        context.set_messages(messages)
+
     async def on_latency_metric(event: LatencyEvent) -> None:
         await send_ui_event(event.model_dump(mode="json"))
 
+    async def on_sentiment(event: SentimentUpdatedEvent) -> None:
+        nonlocal latest_tone_guidance
+        latest_tone_guidance = event.sentiment.tone_guidance
+        sync_system_prompt()
+        await send_ui_event(event.model_dump(mode="json"))
+
     latency_tracker = LatencyTrackerProcessor(on_metric=on_latency_metric)
+    sentiment_processor = SentimentProcessor(on_sentiment=on_sentiment)
 
     async def apply_persona_switch(
         target_persona: str,
@@ -133,12 +181,7 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
         if result.success:
             next_persona = get_persona(result.active_persona.id)
             active_persona = next_persona
-            messages = list(context.get_messages())
-            if messages and messages[0].get("role") == "system":
-                messages[0] = {"role": "system", "content": next_persona.system_prompt}
-            else:
-                messages.insert(0, {"role": "system", "content": next_persona.system_prompt})
-            context.set_messages(messages)
+            sync_system_prompt()
 
             current_task = task_holder["task"]
             if current_task:
@@ -173,12 +216,35 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
             }
         )
 
+    async def handle_rag_tool(params: FunctionCallParams) -> None:
+        try:
+            args = RagQueryArgs(
+                query=str(params.arguments.get("query", "")),
+                top_k=int(params.arguments.get("top_k", 3)),
+            )
+        except (ValidationError, ValueError, TypeError) as exc:
+            await params.result_callback({"success": False, "error": str(exc), "chunks": []})
+            return
+
+        store = get_knowledge_store()
+        rag_result = await asyncio.to_thread(store.search, args.query, args.top_k)
+        await params.result_callback(
+            {
+                "success": True,
+                "query": rag_result.query,
+                "elapsed_ms": rag_result.elapsed_ms,
+                "chunks": [c.model_dump(mode="json") for c in rag_result.chunks],
+            }
+        )
+
     llm.register_function("transfer_to_persona", handle_transfer_tool)
+    llm.register_function("search_knowledge", handle_rag_tool)
 
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
+            sentiment_processor,
             context_aggregator.user(),
             llm,
             tts,

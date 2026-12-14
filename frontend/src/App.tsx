@@ -12,6 +12,7 @@ export default function App() {
     personas,
     activePersona,
     latestLatencyMs,
+    sentiment,
     error,
     connect,
     disconnect,
@@ -61,6 +62,11 @@ export default function App() {
           <p>Real-Time Multi-Persona Voice AI · Pipecat + FastAPI</p>
         </div>
         <div className="header-badges">
+          {sentiment && (
+            <span className="mood-pill" title={sentiment.tone_guidance}>
+              Mood: {sentiment.label}
+            </span>
+          )}
           {latestLatencyMs !== null && (
             <span className="latency-pill">{latestLatencyMs} ms</span>
           )}

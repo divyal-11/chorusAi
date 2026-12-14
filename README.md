@@ -1,6 +1,6 @@
 # ChorusAI — Real-Time Multi-Persona Voice AI Platform
 
-A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **Pydantic**, **WebSockets**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
+A full-stack, real-time conversational voice AI platform built with **FastAPI**, **Pipecat**, **Pydantic**, **WebSockets**, **ChromaDB**, and **React (TypeScript)** using streaming **Deepgram STT**, **Groq LLM**, and **Cartesia TTS**.
 
 ## Architecture
 
@@ -8,9 +8,9 @@ A full-stack, real-time conversational voice AI platform built with **FastAPI**,
 Browser Mic (React + TypeScript + Pipecat Client)
       │  16kHz PCM Audio + RTVI Events (Protobuf over WebSocket)
       ▼
-FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + Persona Handoff ─► Cartesia TTS ─► Latency Tracker
-      ▲                                                                                              │
-      └─────────────────── Streamed Audio + Persona/Latency Events + Transcripts ────────────────────┘
+FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Sentiment (async) ─► Groq LLM + ChromaDB RAG / Handoff ─► Cartesia TTS ─► Latency Tracker
+      ▲                                                                                                                       │
+      └────────────────────────── Streamed Audio + Persona/Mood/Latency Events + Transcripts ─────────────────────────────────┘
 ```
 
 ## Personas
@@ -28,21 +28,25 @@ FastAPI (/ws) ─► Silero VAD ─► Deepgram STT ─► Groq LLM + Persona Ha
 chorusAi/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py       # FastAPI server (/health, /personas, /ws)
-│   │   ├── pipeline.py   # Pipecat voice pipeline + live voice/UI handoff
+│   │   ├── main.py       # FastAPI server (/health, /personas, /knowledge/search, /ws)
+│   │   ├── pipeline.py   # Pipecat pipeline + RAG/handoff tools + sentiment wiring
+│   │   ├── rag.py        # Embedded ChromaDB vector store for low-latency RAG
+│   │   ├── sentiment.py  # Non-blocking audio RMS + text sentiment adaptation
 │   │   ├── handoff.py    # Pydantic-validated persona handoff logic
 │   │   ├── personas.py   # Persona definitions & Cartesia voice mapping
-│   │   ├── schemas.py    # Pydantic models for tools, events, and configs
+│   │   ├── schemas.py    # Pydantic models for tools, RAG, sentiment, and events
 │   │   ├── latency.py    # Speech-end to first-audio latency tracker
 │   │   └── config.py     # Environment configuration & key validation
-│   ├── tests/            # pytest test suite
+│   ├── data/
+│   │   └── knowledge_base.json
+│   ├── tests/            # 29 pytest tests
 │   ├── .env.example
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
     ├── src/
     │   ├── hooks/useVoiceAgent.ts  # Pipecat WebSocket client hook
-    │   ├── App.tsx                 # Persona selector, voice orb & transcript UI
+    │   ├── App.tsx                 # Persona selector, mood/latency pills, voice orb & transcript
     │   └── index.css
     └── package.json
 ```

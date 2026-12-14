@@ -1,0 +1,62 @@
+[
+  {
+    "id": "chorusai-overview",
+    "title": "ChorusAI Platform Overview",
+    "topic": "architecture",
+    "content": "ChorusAI is a real-time multi-persona voice AI platform built with FastAPI, Pipecat, Pydantic, WebSockets, ChromaDB, and React with TypeScript. It streams 16kHz PCM audio continuously between the browser microphone and a Python backend so users can talk naturally and interrupt the assistant mid-sentence."
+  },
+  {
+    "id": "voice-pipeline-flow",
+    "title": "How the Voice Pipeline Works",
+    "topic": "architecture",
+    "content": "ChorusAI connects four stages inside Pipecat: Silero VAD detects when the user starts or stops speaking, Deepgram converts streamed speech into text, Groq generates a fast conversational reply, and Cartesia converts that text back into 16kHz spoken audio chunks."
+  },
+  {
+    "id": "websockets-vs-rest",
+    "title": "Why WebSockets Instead of REST",
+    "topic": "networking",
+    "content": "Normal HTTP REST requests follow a request-and-wait pattern that adds round-trip overhead for every turn. WebSockets keep a single persistent two-way connection open, allowing raw audio chunks, interruptions, persona switches, and UI updates to flow concurrently."
+  },
+  {
+    "id": "persona-roster",
+    "title": "ChorusAI Specialist Personas",
+    "topic": "personas",
+    "content": "ChorusAI includes four specialist personas: Nova (General Coordinator who routes requests), Atlas (Systems and Code Architect for backend, APIs, and debugging), Sage (Career and Interview Coach for resume pitches and mock interviews), and Spark (Creative and Study Guide for simple analogies and brainstorming)."
+  },
+  {
+    "id": "pydantic-validation",
+    "title": "Why ChorusAI Uses Pydantic",
+    "topic": "backend",
+    "content": "LLMs can occasionally return malformed JSON or unexpected fields during tool calling. ChorusAI validates all persona handoffs, RAG queries, and WebSocket event payloads with Pydantic BaseModel schemas so invalid inputs fail safely with clear messages instead of crashing an active voice call."
+  },
+  {
+    "id": "chromadb-rag",
+    "title": "Embedded ChromaDB RAG Design",
+    "topic": "rag",
+    "content": "ChorusAI embeds knowledge documents locally using ChromaDB and vector embeddings inside the FastAPI process. Running retrieval in-process avoids an extra network hop to a separate RAG server, keeping lookup latency low during live speech."
+  },
+  {
+    "id": "non-blocking-sentiment",
+    "title": "Non-Blocking Sentiment and Tone Adaptation",
+    "topic": "sentiment",
+    "content": "Sentiment analysis in ChorusAI runs asynchronously in the background without blocking audio frames. It combines lightweight speech pacing and energy cues from audio frames with text sentiment clues to adjust the assistant's tone guidance and update the live mood badge in React."
+  },
+  {
+    "id": "star-interview-method",
+    "title": "STAR Method for Technical Interviews",
+    "topic": "interviews",
+    "content": "When answering behavioral or project ownership questions, structure your story using STAR: Situation (what problem existed), Task (what you owned), Action (specific technical choices, tests, and tradeoffs you implemented), and Result (measurable outcome such as test count, latency, or bugs fixed)."
+  },
+  {
+    "id": "fastapi-asyncio",
+    "title": "Asyncio Concurrency in FastAPI",
+    "topic": "backend",
+    "content": "Python asyncio uses a single-threaded event loop to switch between tasks whenever one waits on network I/O such as STT, LLM, or TTS streams. Never run long blocking CPU or synchronous sleep calls directly on the event loop because they stall audio frames for the entire session."
+  },
+  {
+    "id": "debugging-voice-latency",
+    "title": "Measuring and Debugging Voice Latency",
+    "topic": "performance",
+    "content": "Voice responsiveness depends on time from UserStoppedSpeakingFrame to the first TTSAudioRawFrame. Streaming LLM tokens directly into TTS and running RAG or sentiment analysis asynchronously prevents noticeable pauses before the assistant starts speaking."
+  }
+]
