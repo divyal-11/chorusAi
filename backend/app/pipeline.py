@@ -1,4 +1,7 @@
 import asyncio
+import random
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 from pydantic import ValidationError
@@ -6,7 +9,7 @@ from pydantic import ValidationError
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
-from pipecat.frames.frames import LLMRunFrame, TTSUpdateSettingsFrame
+from pipecat.frames.frames import LLMRunFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
@@ -16,7 +19,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMUserAggregatorParams,
 )
 from pipecat.serializers.protobuf import ProtobufFrameSerializer
-from pipecat.services.cartesia.tts import CartesiaTTSSettings, CartesiaTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.llm_service import FunctionCallParams
@@ -41,8 +43,29 @@ from app.schemas import (
     SentimentUpdatedEvent,
     UiCardEvent,
     UiCardType,
+    WebSearchArgs,
 )
 from app.sentiment import SentimentProcessor
+from app.tts import build_tts_service, build_tts_update_frame
+from app.web_search import run_web_search
+
+
+def _current_ist_label() -> str:
+    try:
+        tz = ZoneInfo("Asia/Kolkata")
+    except Exception:
+        tz = timezone(timedelta(hours=5, minutes=30))
+    return datetime.now(tz).strftime("%A, %B %d, %Y %I:%M %p IST")
+
+
+_GREETING_ANGLES = (
+    "Keep it warm and super casual, ending with one light question.",
+    "Match the current time of day naturally and invite whatever is on their mind.",
+    "Start with a crisp, upbeat one-liner and jump straight into asking how you can help.",
+    "Lead with relaxed, lightly witty energy and keep the invite short.",
+    "Open calmly like a trusted partner checking in before a session.",
+    "Keep it punchy and curious—greet them briefly and ask what they want to tackle first.",
+)
 
 
 def _build_tools() -> ToolsSchema:
@@ -50,8 +73,8 @@ def _build_tools() -> ToolsSchema:
         name="transfer_to_persona",
         description=(
             "Transfer the live voice conversation to another ChorusAI specialist persona. "
-            "Available personas: nova (General Coordinator), atlas (Systems & Code Architect), "
-            "sage (Career & Interview Coach), spark (Creative & Study Guide)."
+            "Available personas: kabir (Laid-Back Hinglish Dost), aria (Devil's Advocate & Debate Partner), "
+            "joe (Senior Code & AI Architect), sam (Fitness, Health & Mindset Coach)."
         ),
         properties={
             "target_persona": {
@@ -133,12 +156,51 @@ def _build_tools() -> ToolsSchema:
         required=["card_type", "title", "items"],
     )
 
-    return ToolsSchema(standard_tools=[transfer_schema, rag_schema, ui_card_schema])
+    web_search_schema = FunctionSchema(
+        name="web_search",
+        description=(
+            "Search the live web (DuckDuckGo) for current, real-time, or date-sensitive information "
+            "such as today's cricket match schedule, live scores, recent news, weather, or prices."
+        ),
+        properties={
+            "query": {
+                "type": "string",
+                "description": "Specific search query (include the current date for today's events).",
+            },
+            "max_results": {
+                "type": "integer",
+                "description": "Number of search results to return (1 to 8).",
+            },
+            "topic": {
+                "type": "string",
+                "enum": ["general", "news"],
+                "description": "Use 'news' for breaking headlines, today's updates, or recent events; 'general' for schedules, scores, weather, or facts.",
+            },
+        },
+        required=["query"],
+    )
+
+    return ToolsSchema(
+        standard_tools=[transfer_schema, rag_schema, ui_card_schema, web_search_schema]
+    )
 
 
-async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
+async def run_voice_session(
+    websocket: WebSocket,
+    settings: Settings,
+    initial_persona_id: str | None = None,
+) -> None:
     """Run a single real-time Pipecat multi-persona voice session."""
-    active_persona = get_persona(DEFAULT_PERSONA_ID)
+    if initial_persona_id:
+        try:
+            active_persona = get_persona(initial_persona_id)
+        except ValueError:
+            logger.warning(
+                f"Unknown initial persona '{initial_persona_id}'; defaulting to {DEFAULT_PERSONA_ID.value}"
+            )
+            active_persona = get_persona(DEFAULT_PERSONA_ID)
+    else:
+        active_persona = get_persona(DEFAULT_PERSONA_ID)
     latest_tone_guidance = ""
 
     transport = FastAPIWebsocketTransport(
@@ -156,19 +218,24 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
     stt = DeepgramSTTService(
         api_key=settings.deepgram_api_key,
         sample_rate=16000,
+        settings=DeepgramSTTService.Settings(language="multi"),
     )
     llm = GroqLLMService(
         api_key=settings.groq_api_key,
-        model=settings.groq_model,
+        settings=GroqLLMService.Settings(
+            model=settings.groq_model,
+            temperature=0.8,
+        ),
     )
-    tts = CartesiaTTSService(
-        api_key=settings.cartesia_api_key,
-        voice_id=active_persona.voice_id,
-        sample_rate=16000,
-    )
+    tts = build_tts_service(settings, active_persona)
 
     context = LLMContext(
-        messages=[{"role": "system", "content": active_persona.system_prompt}],
+        messages=[
+            {
+                "role": "system",
+                "content": f"{active_persona.system_prompt}\n\nCurrent date and time: {_current_ist_label()}",
+            }
+        ],
         tools=_build_tools(),
     )
     context_aggregator = LLMContextAggregatorPair(
@@ -191,7 +258,11 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
             if latest_tone_guidance
             else ""
         )
-        full_prompt = f"{active_persona.system_prompt}{tone_suffix}"
+        full_prompt = (
+            f"{active_persona.system_prompt}"
+            f"\n\nCurrent date and time: {_current_ist_label()}"
+            f"{tone_suffix}"
+        )
         messages = list(context.get_messages())
         if messages and messages[0].get("role") == "system":
             messages[0] = {"role": "system", "content": full_prompt}
@@ -232,11 +303,7 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
             current_task = task_holder["task"]
             if current_task:
                 await current_task.queue_frames(
-                    [
-                        TTSUpdateSettingsFrame(
-                            delta=CartesiaTTSSettings(voice=next_persona.voice_id)
-                        )
-                    ]
+                    [build_tts_update_frame(settings, next_persona)]
                 )
 
             event = PersonaSwitchedEvent(
@@ -298,9 +365,45 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
             }
         )
 
+    async def handle_web_search_tool(params: FunctionCallParams) -> None:
+        try:
+            args = WebSearchArgs(
+                query=str(params.arguments.get("query", "")),
+                max_results=int(params.arguments.get("max_results", 5)),
+                topic=str(params.arguments.get("topic", "general")),
+            )
+        except (ValidationError, ValueError, TypeError) as exc:
+            await params.result_callback({"success": False, "error": str(exc), "items": []})
+            return
+
+        result = await asyncio.to_thread(
+            run_web_search,
+            args.query,
+            args.max_results,
+            settings.tavily_api_key,
+            args.topic,
+        )
+        await params.result_callback(
+            {
+                "success": result.error is None,
+                "provider": result.provider,
+                "query": result.query,
+                "elapsed_ms": result.elapsed_ms,
+                "error": result.error,
+                "answer": result.answer,
+                "items": [item.model_dump(mode="json") for item in result.items],
+                "instruction": (
+                    "Summarize ONLY facts, teams, scores, times, and venues that explicitly appear in 'answer' or 'items' "
+                    "in 1 to 3 concise spoken sentences. Never invent or guess missing match details. "
+                    "Do not call web_search again for this same turn; if exact live scores are missing, say so plainly."
+                ),
+            }
+        )
+
     llm.register_function("transfer_to_persona", handle_transfer_tool)
     llm.register_function("search_knowledge", handle_rag_tool)
     llm.register_function("show_ui_card", handle_ui_card_tool)
+    llm.register_function("web_search", handle_web_search_tool)
 
     pipeline = Pipeline(
         [
@@ -337,10 +440,17 @@ async def run_voice_session(websocket: WebSocket, settings: Settings) -> None:
                     reason="Session started",
                 ).model_dump(mode="json")
             )
+            angle = random.choice(_GREETING_ANGLES)
             context.add_message(
                 {
                     "role": "system",
-                    "content": f"Greet the user using this tone: {active_persona.greeting}",
+                    "content": (
+                        f"Open this new call naturally as {active_persona.name} ({active_persona.role}) "
+                        f"in 1 to 2 short spoken sentences. {angle} "
+                        f"Current time: {_current_ist_label()}. "
+                        "Improvise a fresh, human greeting—do NOT copy the example verbatim. "
+                        f"Example vibe only: \"{active_persona.greeting}\""
+                    ),
                 }
             )
             await task.queue_frames([LLMRunFrame()])

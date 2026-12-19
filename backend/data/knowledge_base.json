@@ -3,7 +3,7 @@
     "id": "chorusai-overview",
     "title": "ChorusAI Platform Overview",
     "topic": "architecture",
-    "content": "ChorusAI is a real-time multi-persona voice AI platform built with FastAPI, Pipecat, Pydantic, WebSockets, ChromaDB, and React with TypeScript. It streams 16kHz PCM audio continuously between the browser microphone and a Python backend so users can talk naturally and interrupt the assistant mid-sentence."
+    "content": "ChorusAI is a real-time multi-persona voice AI platform built with FastAPI, Pipecat, Pydantic, WebSockets, ChromaDB, Tavily/DuckDuckGo live web search, and React with TypeScript. It streams 16kHz PCM audio continuously between the browser microphone and Python backend so users can talk naturally and interrupt mid-sentence."
   },
   {
     "id": "voice-pipeline-flow",
@@ -21,42 +21,192 @@
     "id": "persona-roster",
     "title": "ChorusAI Specialist Personas",
     "topic": "personas",
-    "content": "ChorusAI includes four specialist personas: Nova (General Coordinator who routes requests), Atlas (Systems and Code Architect for backend, APIs, and debugging), Sage (Career and Interview Coach for resume pitches and mock interviews), and Spark (Creative and Study Guide for simple analogies and brainstorming)."
+    "content": "ChorusAI includes four specialist personas: Kabir (Laid-Back Hinglish Dost for everyday chat, banter, and routing), Aria (Devil's Advocate and Debate Partner for stress-testing ideas), Joe (Senior Code and AI Architect for backend, APIs, and debugging), and Sam (Fitness, Health and Mindset Coach for routines, habits, and clarity)."
   },
   {
     "id": "pydantic-validation",
     "title": "Why ChorusAI Uses Pydantic",
     "topic": "backend",
-    "content": "LLMs can occasionally return malformed JSON or unexpected fields during tool calling. ChorusAI validates all persona handoffs, RAG queries, and WebSocket event payloads with Pydantic BaseModel schemas so invalid inputs fail safely with clear messages instead of crashing an active voice call."
+    "content": "LLMs can occasionally return malformed JSON or unexpected fields during tool calling. ChorusAI validates all persona handoffs, RAG queries, web search args, A2UI payloads, and WebSocket events with Pydantic BaseModel schemas so invalid inputs fail safely instead of crashing an active voice call."
   },
   {
     "id": "chromadb-rag",
     "title": "Embedded ChromaDB RAG Design",
     "topic": "rag",
-    "content": "ChorusAI embeds knowledge documents locally using ChromaDB and vector embeddings inside the FastAPI process. Running retrieval in-process avoids an extra network hop to a separate RAG server, keeping lookup latency low during live speech."
+    "content": "ChorusAI embeds knowledge documents locally using ChromaDB and ONNX vector embeddings (all-MiniLM-L6-v2) inside the FastAPI process. Running retrieval in-process avoids an extra network hop to a separate RAG server, keeping lookup latency low during live speech."
   },
   {
     "id": "non-blocking-sentiment",
     "title": "Non-Blocking Sentiment and Tone Adaptation",
     "topic": "sentiment",
-    "content": "Sentiment analysis in ChorusAI runs asynchronously in the background without blocking audio frames. It combines lightweight speech pacing and energy cues from audio frames with text sentiment clues to adjust the assistant's tone guidance and update the live mood badge in React."
+    "content": "Sentiment analysis in ChorusAI runs asynchronously in the background without blocking audio frames. It combines lightweight audio RMS energy cues with text sentiment cues to adjust the assistant's tone guidance and update the live mood indicator in React."
   },
   {
-    "id": "star-interview-method",
-    "title": "STAR Method for Technical Interviews",
-    "topic": "interviews",
-    "content": "When answering behavioral or project ownership questions, structure your story using STAR: Situation (what problem existed), Task (what you owned), Action (specific technical choices, tests, and tradeoffs you implemented), and Result (measurable outcome such as test count, latency, or bugs fixed)."
+    "id": "a2ui-interactive-cards",
+    "title": "Bidirectional A2UI Interactive Cards",
+    "topic": "architecture",
+    "content": "ChorusAI supports Agent-to-UI (A2UI) cards via the show_ui_card tool. Personas can display info, checklist, or step cards beside the voice call, and clicking buttons or checking boxes sends ui_action messages back over the WebSocket to steer the conversation."
+  },
+  {
+    "id": "live-web-search",
+    "title": "Live Web and News Search Architecture",
+    "topic": "architecture",
+    "content": "For current or date-sensitive questions such as cricket schedules, scores, news, or weather, ChorusAI calls its web_search tool. It prefers Tavily when TAVILY_API_KEY is configured and automatically falls back to DuckDuckGo (ddgs), running in a worker thread via asyncio.to_thread so audio streaming never blocks."
+  },
+  {
+    "id": "multilingual-hinglish",
+    "title": "Multilingual Hinglish Voice Pipeline",
+    "topic": "personas",
+    "content": "Kabir speaks Romanized Hinglish (Hindi mixed naturally with English) using Cartesia's Hindi voice model (language='hi'), while Aria, Joe, and Sam speak English (language='en'). Deepgram STT runs in language='multi' mode so spoken Hindi and English both transcribe smoothly without manual switching."
+  },
+  {
+    "id": "docker-deployment",
+    "title": "Single-Container Docker Deployment",
+    "topic": "devops",
+    "content": "ChorusAI ships with a root multi-stage Dockerfile that builds the React Vite frontend, installs Python backend dependencies, pre-caches ChromaDB's ONNX embedding model to avoid cold-start stalls, and serves both the SPA and FastAPI WebSocket API on port 7860."
   },
   {
     "id": "fastapi-asyncio",
     "title": "Asyncio Concurrency in FastAPI",
     "topic": "backend",
-    "content": "Python asyncio uses a single-threaded event loop to switch between tasks whenever one waits on network I/O such as STT, LLM, or TTS streams. Never run long blocking CPU or synchronous sleep calls directly on the event loop because they stall audio frames for the entire session."
+    "content": "Python asyncio uses a single-threaded event loop to switch between tasks whenever one waits on network I/O such as STT, LLM, or TTS streams. Blocking CPU work or synchronous HTTP calls must run in asyncio.to_thread so they never stall audio frames for the session."
   },
   {
     "id": "debugging-voice-latency",
     "title": "Measuring and Debugging Voice Latency",
     "topic": "performance",
-    "content": "Voice responsiveness depends on time from UserStoppedSpeakingFrame to the first TTSAudioRawFrame. Streaming LLM tokens directly into TTS and running RAG or sentiment analysis asynchronously prevents noticeable pauses before the assistant starts speaking."
+    "content": "Voice responsiveness depends on time from UserStoppedSpeakingFrame to the first TTSAudioRawFrame. Streaming LLM tokens directly into TTS, pre-warming embeddings, and running RAG or sentiment asynchronously prevent noticeable pauses before speech begins."
+  },
+  {
+    "id": "caching-strategies",
+    "title": "Caching Fundamentals and Tradeoffs",
+    "topic": "backend",
+    "content": "Caching keeps frequently read data in fast memory such as RAM or Redis to cut latency and database load. Key patterns include cache-aside, write-through, and TTL expiration. The main tradeoffs are stale data, cache invalidation complexity, memory cost, and eviction policies like LRU."
+  },
+  {
+    "id": "rest-vs-grpc-vs-ws",
+    "title": "Choosing Between REST, gRPC, and WebSockets",
+    "topic": "networking",
+    "content": "Use REST for simple public CRUD APIs and broad browser caching. Use gRPC with Protobuf for low-latency typed service-to-service communication and streaming RPCs. Use WebSockets for real-time bidirectional browser apps such as voice calls, multiplayer state, and collaborative editors."
+  },
+  {
+    "id": "sql-vs-nosql",
+    "title": "SQL vs NoSQL Database Selection",
+    "topic": "databases",
+    "content": "Relational SQL databases like PostgreSQL excel at structured data, joins, ACID transactions, and strict schemas. NoSQL stores fit flexible documents (MongoDB), key-value caches (Redis), or high-write wide-column workloads (Cassandra). Start with PostgreSQL unless access patterns clearly demand otherwise."
+  },
+  {
+    "id": "database-indexing",
+    "title": "How Database Indexes Speed Up Queries",
+    "topic": "databases",
+    "content": "Indexes build sorted structures such as B-trees so lookups avoid scanning every row. Composite indexes work best when columns match the equality-then-range order of your WHERE clause. Every extra index speeds reads while adding write overhead and storage cost."
+  },
+  {
+    "id": "rag-chunking-tips",
+    "title": "Chunking and Retrieval Tips for RAG",
+    "topic": "rag",
+    "content": "Effective RAG depends on clean, self-contained chunks around 200 to 500 tokens with modest overlap so answers keep context without dragging irrelevant text. Combine metadata filtering, hybrid keyword plus vector search, and clear grounding rules telling the LLM not to invent missing details."
+  },
+  {
+    "id": "api-security-basics",
+    "title": "API Security, CORS, and Rate Limiting",
+    "topic": "security",
+    "content": "Never ship wildcard CORS with credentials in production—whitelist exact frontend origins via environment variables. Keep API keys strictly server-side, validate all incoming payloads with schemas, enforce per-IP or per-user rate limits, and use HTTPS/WSS everywhere."
+  },
+  {
+    "id": "systematic-debugging",
+    "title": "Systematic Debugging Workflow",
+    "topic": "engineering",
+    "content": "Reproduce the bug reliably first, inspect actual logs and network payloads before guessing, isolate whether the fault lives in config, client, API, or external service, fix the root cause rather than masking symptoms, and add a focused regression test before closing."
+  },
+  {
+    "id": "star-interview-method",
+    "title": "STAR Method for Technical Interviews",
+    "topic": "interviews",
+    "content": "Structure behavioral or project ownership stories using STAR: Situation (context and problem), Task (what you owned), Action (concrete technical decisions, tests, and tradeoffs), and Result (measurable outcome such as test count, latency reduction, or bugs fixed)."
+  },
+  {
+    "id": "steelmanning-technique",
+    "title": "Steelmanning in Debate and Decisions",
+    "topic": "debate",
+    "content": "Steelmanning means articulating the strongest, fairest version of the opposing argument before critiquing it. Unlike attacking a strawman, steelmanning exposes real blind spots, improves credibility, and leads to tougher, better-tested decisions."
+  },
+  {
+    "id": "first-principles-thinking",
+    "title": "First Principles Thinking",
+    "topic": "debate",
+    "content": "First principles thinking breaks a problem down to its undeniable fundamental facts and constraints rather than copying how others already solve it. After isolating what must be true, you rebuild solutions from scratch to uncover simpler or higher-leverage options."
+  },
+  {
+    "id": "premortem-analysis",
+    "title": "Pre-Mortem Analysis for Projects",
+    "topic": "debate",
+    "content": "Before launching a plan, run a pre-mortem: assume it has already failed six months later and list every realistic reason why. Teams surface hidden assumptions, single points of failure, and blind spots far more honestly than asking 'what could go wrong?'"
+  },
+  {
+    "id": "common-logical-fallacies",
+    "title": "Common Logical Fallacies to Spot",
+    "topic": "debate",
+    "content": "Watch for sunk-cost fallacy (continuing because of past effort), false dilemma (pretending only two extreme choices exist), confirmation bias (cherry-picking supportive data), survivorship bias (ignoring failed examples), and correlation mistaken for causation."
+  },
+  {
+    "id": "pitch-stress-testing",
+    "title": "Stress-Testing a Startup or Product Pitch",
+    "topic": "debate",
+    "content": "Strong pitches answer four skeptical questions clearly: who has a painful urgent problem today, why existing workarounds fail, why this solution wins on distribution or cost, and what smallest experiment proves real demand in weeks rather than months."
+  },
+  {
+    "id": "progressive-overload",
+    "title": "Progressive Overload in Strength Training",
+    "topic": "fitness",
+    "content": "Muscles adapt when training demand gradually rises over time. Apply progressive overload by adding small amounts of weight, extra reps with clean form, an additional set, or tighter control—never jumping load so fast that form or recovery breaks down."
+  },
+  {
+    "id": "sleep-hygiene",
+    "title": "Sleep Hygiene Fundamentals",
+    "topic": "health",
+    "content": "Consistent wake and sleep times anchor circadian rhythm better than sleeping in on weekends. Aim for morning sunlight, dim lights and cut heavy caffeine 8 to 10 hours before bed, keep the bedroom cool and dark, and protect 7 to 9 hours for recovery and focus."
+  },
+  {
+    "id": "nutrition-protein-hydration",
+    "title": "Practical Protein and Hydration Basics",
+    "topic": "health",
+    "content": "For active adults building or maintaining muscle, spreading protein evenly across meals (roughly 1.6 to 2.2 g per kg of bodyweight daily unless advised otherwise by a clinician) supports recovery. Drink water consistently throughout the day, especially around workouts and heat."
+  },
+  {
+    "id": "habit-loop-design",
+    "title": "Building Sustainable Habits",
+    "topic": "mindset",
+    "content": "Lasting habits follow cue, tiny action, and immediate reward. Make the starter version absurdly easy (two minutes of stretching or opening the editor), lower friction by preparing your environment the night before, and track consistency over perfection."
+  },
+  {
+    "id": "deep-work-focus",
+    "title": "Focus Blocks and Managing Distraction",
+    "topic": "mindset",
+    "content": "Protect one or two 45 to 90 minute distraction-free focus blocks daily for your hardest task. Silence non-urgent notifications, keep phone out of sight, batch shallow messages afterward, and take brief movement breaks away from screens between blocks."
+  },
+  {
+    "id": "stress-reset-tools",
+    "title": "Quick Stress Reset Techniques",
+    "topic": "mindset",
+    "content": "To downshift acute stress fast, try a physiological sigh (two short inhales through the nose followed by one long slow exhale), take a brisk 10-minute walk without headphones, or write down the single next physical action to clear mental loops."
+  },
+  {
+    "id": "cricket-formats-overview",
+    "title": "Cricket Formats Explained Simply",
+    "topic": "cricket",
+    "content": "Test cricket runs up to five days with two innings per side and red ball, testing endurance and strategy. One-Day Internationals (ODIs) are 50 overs per side in white ball. T20s (including IPL) are 20 overs per side—fast, explosive, and typically finished in about three to four hours."
+  },
+  {
+    "id": "cricket-powerplay-dls",
+    "title": "Cricket Powerplay and DLS Basics",
+    "topic": "cricket",
+    "content": "In limited-overs cricket, fielding restrictions called powerplays keep fewer fielders outside the 30-yard circle (first 6 overs in T20s; first 10 overs in ODIs) to encourage attacking batting. When rain interrupts a match, the Duckworth-Lewis-Stern (DLS) method recalculates a fair revised target."
+  },
+  {
+    "id": "smart-study-techniques",
+    "title": "Active Recall and Spaced Repetition",
+    "topic": "study",
+    "content": "Passive rereading feels productive yet fades fast. Active recall—closing notes and explaining a concept aloud or quizzing yourself—combined with spaced repetition (reviewing after 1 day, 3 days, 1 week, and 1 month) builds durable long-term memory in less time."
   }
 ]

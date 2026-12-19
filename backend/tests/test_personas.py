@@ -11,7 +11,10 @@ from app.schemas import PersonaId
 
 def test_all_four_personas_registered():
     assert len(PERSONAS) == 4
-    assert DEFAULT_PERSONA_ID == PersonaId.NOVA
+    assert DEFAULT_PERSONA_ID == PersonaId.KABIR
+    assert PERSONAS[PersonaId.KABIR].language == "hi"
+    for pid in (PersonaId.ARIA, PersonaId.JOE, PersonaId.SAM):
+        assert PERSONAS[pid].language == "en"
 
 
 def test_personas_have_distinct_voices():
@@ -20,9 +23,9 @@ def test_personas_have_distinct_voices():
 
 
 def test_get_persona_case_insensitive():
-    persona = get_persona("ATLAS")
-    assert persona.id == PersonaId.ATLAS
-    assert persona.name == "Atlas"
+    persona = get_persona("JOE")
+    assert persona.id == PersonaId.JOE
+    assert persona.name == "Joe"
 
 
 def test_get_persona_invalid_raises():
@@ -34,8 +37,8 @@ def test_list_persona_summaries_shape():
     summaries = list_persona_summaries()
     assert len(summaries) == 4
     assert {s.id for s in summaries} == {
-        PersonaId.NOVA,
-        PersonaId.ATLAS,
-        PersonaId.SAGE,
-        PersonaId.SPARK,
+        PersonaId.KABIR,
+        PersonaId.ARIA,
+        PersonaId.JOE,
+        PersonaId.SAM,
     }

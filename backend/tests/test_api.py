@@ -22,7 +22,6 @@ def test_health_endpoint_reports_missing_keys(monkeypatch):
     assert set(body["missing_keys"]) == {
         "DEEPGRAM_API_KEY",
         "GROQ_API_KEY",
-        "CARTESIA_API_KEY",
     }
 
 
@@ -42,7 +41,7 @@ def test_get_personas_returns_four_specialists():
     assert res.status_code == 200
     data = res.json()
     assert len(data) == 4
-    assert [p["id"] for p in data] == ["nova", "atlas", "sage", "spark"]
+    assert [p["id"] for p in data] == ["kabir", "aria", "joe", "sam"]
     for item in data:
         assert "name" in item
         assert "role" in item

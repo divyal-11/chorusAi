@@ -4,10 +4,10 @@ from pydantic import BaseModel, Field
 
 
 class PersonaId(str, Enum):
-    NOVA = "nova"
-    ATLAS = "atlas"
-    SAGE = "sage"
-    SPARK = "spark"
+    KABIR = "kabir"
+    ARIA = "aria"
+    JOE = "joe"
+    SAM = "sam"
 
 
 class PersonaConfig(BaseModel):
@@ -16,6 +16,7 @@ class PersonaConfig(BaseModel):
     role: str = Field(..., min_length=2)
     specialty: str = Field(..., min_length=5)
     voice_id: str = Field(..., min_length=8)
+    language: str = Field(default="en", min_length=2, max_length=10)
     accent_color: str = Field(..., pattern=r"^#[0-9a-fA-F]{6}$")
     greeting: str = Field(..., min_length=5)
     system_prompt: str = Field(..., min_length=20)
@@ -23,7 +24,7 @@ class PersonaConfig(BaseModel):
 
 class TransferPersonaArgs(BaseModel):
     target_persona: PersonaId = Field(
-        ..., description="Target persona ID: nova, atlas, sage, or spark"
+        ..., description="Target persona ID: kabir, aria, joe, or sam"
     )
     reason: str = Field(
         ...,
@@ -88,6 +89,27 @@ class RagResult(BaseModel):
     query: str
     chunks: list[KnowledgeChunk]
     elapsed_ms: float = Field(..., ge=0.0)
+
+
+class WebSearchArgs(BaseModel):
+    query: str = Field(..., min_length=2, max_length=300)
+    max_results: int = Field(default=5, ge=1, le=8)
+    topic: str = Field(default="general", pattern=r"^(general|news)$")
+
+
+class WebSearchItem(BaseModel):
+    title: str
+    snippet: str
+    url: str = ""
+
+
+class WebSearchResult(BaseModel):
+    query: str
+    items: list[WebSearchItem]
+    elapsed_ms: float = Field(..., ge=0.0)
+    provider: str = "duckduckgo"
+    answer: str = ""
+    error: str | None = None
 
 
 class SentimentLabel(str, Enum):

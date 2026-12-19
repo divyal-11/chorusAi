@@ -1,0 +1,13 @@
+.git/
+**/node_modules/
+**/dist/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.env
+backend/tests/
+*.tsbuildinfo
+.DS_Store
+.vscode/
+.idea/

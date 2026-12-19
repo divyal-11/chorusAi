@@ -4,7 +4,7 @@ from app.schemas import ClientUiActionData, PersonaId, UiCardType
 
 def test_build_ui_card_checklist_and_string_actions():
     card, err = build_ui_card(
-        PersonaId.ATLAS,
+        PersonaId.JOE,
         {
             "card_type": "checklist",
             "title": "Pre-Deploy Checks",
@@ -16,7 +16,7 @@ def test_build_ui_card_checklist_and_string_actions():
     assert err is None
     assert card is not None
     assert card.card_type == UiCardType.CHECKLIST
-    assert card.persona_id == PersonaId.ATLAS
+    assert card.persona_id == PersonaId.JOE
     assert card.card_id.startswith("card-")
     assert len(card.items) == 3
     assert len(card.actions) == 1
@@ -25,7 +25,7 @@ def test_build_ui_card_checklist_and_string_actions():
 
 def test_build_ui_card_rejects_empty_items():
     card, err = build_ui_card(
-        PersonaId.NOVA,
+        PersonaId.KABIR,
         {"card_type": "info", "title": "Empty Card", "items": []},
     )
     assert card is None
@@ -35,7 +35,7 @@ def test_build_ui_card_rejects_empty_items():
 
 def test_build_ui_card_rejects_unknown_card_type():
     card, err = build_ui_card(
-        PersonaId.SAGE,
+        PersonaId.ARIA,
         {"card_type": "video_wall", "title": "Invalid", "items": ["One"]},
     )
     assert card is None
